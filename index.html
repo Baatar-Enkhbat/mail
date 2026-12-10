@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPF・DKIM・DMARC 作成ツール</title>
+<meta name="claude:search" content="SPF、DKIM、DMARCのDNS TXTレコードを入力欄から作成し、コピーしてDNS管理画面に貼り付けるための日本語ツール。既存レコードを貼り付けて構文やルック回数をチェックする機能、digやnslookupの確認コマンドも備える。白地に紺と赤の、技術図版のような落ち着いた画面。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 冷静で実務的、エンジニアの作業台
+   IDEA: DNS申請書と検査票 — 入力すると右側の「控え」が完成していく
+   PICTURE: ツールそのもの。入力欄と、ライブで組み上がるレコード票
+   COLOUR and TYPE: 白地・墨・プルシアン青・カーマイン赤 / Noto Serif JP見出し + Noto Sans JP + Plex Mono
+   LAYOUT: 上にドメインとタブ、下は左フォーム・右出力の2列、600px未満で1列 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e7eaf0);--mut:light-dark(#5a6170,#9aa3b2);--line:light-dark(#d9dde4,#2a303a);--pane:light-dark(#f4f6f9,#161a21);--blue:light-dark(#0b4f8a,#7fb4ea);--red:light-dark(#c1121f,#ff7a7a);--amb:light-dark(#8a5a00,#f0c060);--grn:light-dark(#1d6b3a,#79d49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+code,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line);padding-bottom:20px}
+h1{font:600 clamp(28px,4.2vw,44px)/1.1 "Noto Serif JP",serif;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--mut);margin:0 0 20px;max-width:62ch}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
+.top label{flex:1 1 280px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{min-height:44px;padding:0 18px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0f1217)}
+</style>
+<div class="band wrap">
+<header>
+  <h1>SPF・DKIM・DMARC レコード作成とチェック</h1>
+  <p class="lead">必要な情報を入れると、DNSに登録するTXTレコードがその場で組み上がります。値をコピーしてDNS管理画面（お名前.com、Route 53、Cloudflareなど）に貼り付けてください。</p>
+  <div class="top">
+    <label class="f">ドメイン名<input id="domain" class="mono" value="example.co.jp" autocomplete="off" spellcheck="false"></label>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="spf" aria-selected="true">SPF</button>
+      <button role="tab" data-t="dkim" aria-selected="false">DKIM</button>
+      <button role="tab" data-t="dmarc" aria-selected="false">DMARC</button>
+      <button role="tab" data-t="chk" aria-selected="false">チェッカー</button>
+    </div>
+  </div>
+  <p class="tiny">初期値（example.co.jp ほか）はサンプルです。入力内容はこのブラウザにだけ保存されます。</p>
+</header>
+</div>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.f{display:block;font-weight:600;font-size:15px;margin-bottom:16px}
+.f input:not([type=checkbox]):not([type=radio]),.f select,.f textarea{display:block;width:100%;margin-top:6px;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-weight:400}
+.f textarea{min-height:96px;resize:vertical;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:14px}
+.hint,.tiny{font-weight:400;font-size:13px;color:var(--mut);margin:4px 0 0}
+.tiny{margin-top:10px}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:12px 14px 4px;margin:0 0 16px}
+legend{font-weight:600;font-size:15px;padding:0 6px}
+.chk{display:flex;flex-wrap:wrap;gap:4px 16px}
+.chk label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--blue)}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+@media(max-width:480px){.row2{grid-template-columns:minmax(0,1fr)}}
+.panel[hidden]{display:none}
+.out{position:sticky;top:16px;background:var(--pane);border:1px solid var(--line);border-radius:10px;padding:clamp(16px,2.4vw,28px)}
+@media(max-width:860px){.out{position:static}}
+.out h2{font:600 22px/1.3 "Noto Serif JP",serif;margin:0 0 14px}
+.kv{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:0;margin:0;border-top:1px solid var(--line)}
+.kv dt,.kv dd{margin:0;padding:10px 0;border-bottom:1px solid var(--line)}
+.kv dt{font-size:14px;color:var(--mut);padding-right:10px}
+.kv dd.v{font-size:15px}
+.kv dd.c{padding-left:8px;text-align:right}
+.val{display:block;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:14px;line-height:1.55}
+@media(max-width:520px){.kv{grid-template-columns:minmax(0,1fr) auto}.kv dt{grid-column:1/-1;border:0;padding-bottom:0}}
+.cp{min-height:40px;min-width:72px;padding:0 12px;border:1px solid var(--blue);color:var(--blue);background:var(--bg);border-radius:6px;cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap}
+.cp.ok{background:var(--blue);color:light-dark(#fff,#0f1217)}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;font-size:13px;margin:6px 0 8px}
+.notes{list-style:none;padding:0;margin:18px 0 0}
+.notes li{position:relative;padding:8px 0 8px 30px;border-top:1px dashed var(--line);font-size:15px}
+.notes li::before{position:absolute;left:0;top:8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 system-ui;color:var(--bg)}
+.notes .ok::before{content:"✓";background:var(--grn)}.notes .info::before{content:"i";background:var(--blue)}
+.notes .warn::before{content:"!";background:var(--amb)}.notes .err::before{content:"×";background:var(--red)}
+.verdict{display:inline-block;font-weight:700;padding:4px 12px;border-radius:999px;margin-bottom:12px;font-size:15px}
+.verdict.ok{background:color-mix(in srgb,var(--grn) 16%,transparent);color:var(--grn)}
+.verdict.warn{background:color-mix(in srgb,var(--amb) 18%,transparent);color:var(--amb)}
+.verdict.err{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.tags{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px}
+.tags th,.tags td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tags th{color:var(--mut);font-weight:600}
+.cmd{display:flex;gap:8px;align-items:center;margin:6px 0}.cmd code{flex:1;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.steps{padding-left:1.3em;margin:8px 0 0;font-size:15px}.steps li{margin:4px 0}
+</style>
+<main class="band wrap" style="padding-top:0">
+<div class="grid">
+<div>
+  <!-- SPF -->
+  <section class="panel" id="p-spf">
+    <fieldset><legend>利用中のメールサービス</legend><div class="chk" id="prov"></div></fieldset>
+    <fieldset><legend>このドメイン自身のサーバー</legend><div class="chk">
+      <label><input type="checkbox" id="spfMx" checked> MXサーバーから送信（mx）</label>
+      <label><input type="checkbox" id="spfA"> Aレコードのサーバーから送信（a）</label></div></fieldset>
+    <div class="row2">
+      <label class="f">送信元IPv4（1行に1つ）<textarea id="ip4" spellcheck="false" placeholder="203.0.113.10&#10;198.51.100.0/24"></textarea></label>
+      <label class="f">送信元IPv6（1行に1つ）<textarea id="ip6" spellcheck="false" placeholder="2001:db8::/32"></textarea></label>
+    </div>
+    <label class="f">その他の include（スペース区切り）<input id="inc" class="mono" spellcheck="false" placeholder="_spf.example-mailer.com"></label>
+    <label class="f">一致しないメールの扱い
+      <select id="all"><option value="~all">~all ソフトフェイル（推奨・導入時）</option><option value="-all">-all 拒否（厳格）</option><option value="?all">?all 中立（ほぼ効果なし）</option></select></label>
+  </section>
+
+  <!-- DKIM -->
+  <section class="panel" id="p-dkim" hidden>
+    <div class="row2">
+      <label class="f">セレクタ<input id="sel" class="mono" value="google" spellcheck="false"><span class="hint">Google Workspaceは通常「google」、M365は「selector1」「selector2」</span></label>
+      <label class="f">鍵の種類<select id="kty"><option value="rsa">RSA（一般的）</option><option value="ed25519">Ed25519</option></select></label>
+    </div>
+    <label class="f">公開鍵<textarea id="pub" spellcheck="false" style="min-height:150px" placeholder="MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...&#10;（-----BEGIN PUBLIC KEY----- 付き、または v=DKIM1; ... の形でも可）"></textarea>
+      <span class="hint">メールサービスの管理画面で発行された公開鍵を貼り付けます。秘密鍵は絶対に貼らないでください。</span></label>
+    <fieldset><legend>オプション</legend><div class="chk"><label><input type="checkbox" id="dkT"> テストモード（t=y）</label></div></fieldset>
+  </section>
+
+  <!-- DMARC -->
+  <section class="panel" id="p-dmarc" hidden>
+    <div class="row2">
+      <label class="f">ポリシー（p）<select id="dp"><option value="none">none 監視のみ</option><option value="quarantine">quarantine 迷惑メールへ</option><option value="reject">reject 受信拒否</option></select></label>
+      <label class="f">サブドメイン（sp）<select id="dsp"><option value="">p と同じ</option><option value="none">none</option><option value="quarantine">quarantine</option><option value="reject">reject</option></select></label>
+    </div>
+    <label class="f">集計レポート送信先（rua、カンマ区切り）<input id="rua" class="mono" value="dmarc@example.co.jp" spellcheck="false"></label>
+    <label class="f">失敗レポート送信先（ruf、任意）<input id="ruf" class="mono" spellcheck="false"><span class="hint">個人情報を含む場合があり、送ってこない受信側も多い項目です。</span></label>
+    <div class="row2">
+      <label class="f">適用率 pct（%）<input id="pct" type="number" min="0" max="100" value="100"></label>
+      <label class="f">失敗レポート条件（fo）<select id="fo"><option value="">0 両方失敗時（既定）</option><option value="1">1 どちらか失敗時</option><option value="d">d DKIM失敗時</option><option value="s">s SPF失敗時</option></select></label>
+      <label class="f">DKIMアライメント<select id="adk"><option value="r">r 緩和（既定）</option><option value="s">s 厳格</option></select></label>
+      <label class="f">SPFアライメント<select id="asp"><option value="r">r 緩和（既定）</option><option value="s">s 厳格</option></select></label>
+    </div>
+  </section>
+
+  <!-- Checker -->
+  <section class="panel" id="p-chk" hidden>
+    <label class="f">チェックするレコード<textarea id="raw" spellcheck="false" style="min-height:140px" placeholder='v=spf1 include:_spf.google.com ~all&#10;&#10;dig の結果をそのまま貼っても構いません（"..." "..." は自動で連結）'>v=spf1 include:_spf.google.com mx ptr ~all</textarea></label>
+    <label class="f">DKIMセレクタ（確認コマンド用）<input id="csel" class="mono" value="google" spellcheck="false"></label>
+    <p class="hint">このページからDNSへ直接問い合わせることはできません。右側のコマンドで現在の値を取得し、ここに貼り付けてチェックしてください。</p>
+  </section>
+</div>
+
+<aside class="out" aria-live="polite" id="out"></aside>
+</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PROV=[["gws","Google Workspace","include:_spf.google.com"],["m365","Microsoft 365","include:spf.protection.outlook.com"],["ses","Amazon SES","include:amazonses.com"],["sg","SendGrid","include:sendgrid.net"],["mc","Mailchimp / Mandrill","include:spf.mandrillapp.com"],["sf","Salesforce","include:_spf.salesforce.com"],["xs","エックスサーバー","include:spf.sender.xserver.jp"]];
+$('prov').innerHTML=PROV.map(([id,n,m])=>`<label><input type="checkbox" id="pv-${id}"${id==='gws'?' checked':''}> ${esc(n)}</label>`).join('');
+
+let tab='spf';
+const dom=()=>($('domain').value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/[\/.]+$/,''))||'example.co.jp';
+const chunk=v=>(v.match(/.{1,255}/g)||['']).map(s=>`"${s}"`).join(' ');
+const li=n=>n.length?`<ul class="notes">${n.map(([l,t])=>`<li class="${l}">${t}</li>`).join('')}</ul>`:'';
+const cpb=(t,lab='コピー')=>`<button class="cp" data-c="${esc(t)}">${lab}</button>`;
+const isV4=s=>{const [ip,m]=s.split('/');const p=ip.split('.');return p.length===4&&p.every(x=>/^\d{1,3}$/.test(x)&&+x<256)&&(m===undefined||(/^\d+$/.test(m)&&+m<=32))};
+const isV6=s=>{const [ip,m]=s.split('/');return /^[0-9a-f:.]+$/i.test(ip)&&ip.includes(':')&&(m===undefined||(/^\d+$/.test(m)&&+m<=128))};
+const isMail=s=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(s);
+
+function record(host,value,notes,title){
+  const d=dom(),fq=host==='@'?d:`${host}.${d}`;
+  return `<h2>${title}</h2>
+  <dl class="kv">
+   <dt>ホスト名</dt><dd class="v"><code>${esc(host)}</code></dd><dd class="c">${cpb(host)}</dd>
+   <dt>FQDN</dt><dd class="v"><code>${esc(fq)}</code></dd><dd class="c">${cpb(fq)}</dd>
+   <dt>タイプ</dt><dd class="v"><code>TXT</code></dd><dd class="c"></dd>
+   <dt>TTL</dt><dd class="v"><code>3600</code>（管理画面の既定値でも可）</dd><dd class="c"></dd>
+   <dt>値</dt><dd class="v" style="grid-column:2/-1"><code class="val">${esc(value)}</code></dd>
+  </dl>
+  <p style="margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px">${cpb(value,'値をコピー')}</p>
+  <p class="tiny">管理画面によってホスト名欄は「${esc(host)}」「空欄」「${esc(fq)}」のいずれかを求められます。ドメインが自動で付く画面では FQDN を入れないでください。</p>
+  ${li(notes)}
+  <details><summary>BIND ゾーンファイル形式</summary><pre>${esc(`${fq}. 3600 IN TXT ${chunk(value)}`)}</pre>${cpb(`${fq}. 3600 IN TXT ${chunk(value)}`)}</details>
+  <details><summary>登録後の確認コマンド</summary>${cmds([fq])}</details>`;
+}
+const cmds=fqs=>fqs.map(f=>[`dig +short TXT ${f}`,`nslookup -type=TXT ${f}`].map(c=>`<div class="cmd"><code>${esc(c)}</code>${cpb(c)}</div>`).join('')).join('');
+
+function spf(){
+  const n=[],p=['v=spf1'];let look=0;
+  if($('spfA').checked){p.push('a');look++}
+  if($('spfMx').checked){p.push('mx');look++}
+  for(const l of $('ip4').value.split(/[\s,]+/).filter(Boolean)){if(isV4(l))p.push('ip4:'+l);else n.push(['err',`IPv4として正しくありません: <code>${esc(l)}</code>`])}
+  for(const l of $('ip6').value.split(/[\s,]+/).filter(Boolean)){if(isV6(l))p.push('ip6:'+l);else n.push(['err',`IPv6として正しくありません: <code>${esc(l)}</code>`])}
+  for(const [id,,m] of PROV)if($('pv-'+id).checked&&!p.includes(m)){p.push(m);look++}
+  for(let x of $('inc').value.split(/[\s,]+/).filter(Boolean)){x=x.replace(/^include:/,'');if(/^[a-z0-9._-]+\.[a-z]{2,}$/i.test(x)){if(!p.includes('include:'+x)){p.push('include:'+x);look++}}else n.push(['err',`include先のドメインが不正です: <code>${esc(x)}</code>`])}
+  p.push($('all').value);const v=p.join(' ');
+  if(p.length===2)n.push(['err','送信元が1つも指定されていません。この内容だとすべてのメールが不合格になります。']);
+  n.push([look>10?'err':look>7?'warn':'ok',`DNSルックアップ数: このレコード直下で ${look} 回（上限10回）。include先の中で増える回数は含みません。`]);
+  if(v.length>255)n.push(['info',`値が${v.length}文字です。255文字を超えるため、BIND形式では自動で分割しています。管理画面によっては1行のまま貼れます。`]);
+  if($('all').value==='?all')n.push(['warn','?all はなりすまし対策の効果がほとんどありません。']);
+  if($('all').value==='-all')n.push(['info','-all は送信元の漏れがあると正規メールも拒否されます。まず ~all で運用し、DMARCレポートで確認してからの切替がおすすめです。']);
+  n.push(['info','SPFレコードは1ドメインに1つだけです。既存の v=spf1 があれば、追加ではなく置き換えてください。']);
+  return record('@',v,n,'SPF レコード');
+}
+
+function dkim(){
+  const n=[];let s=$('sel').value.trim()||'default',raw=$('pub').value.trim(),k=$('kty').value;
+  const m=raw.match(/(?:^|;)\s*p=([^;]*)/);if(m)raw=m[1];
+  const key=raw.replace(/-----[A-Z ]+-----/g,'').replace(/["\s]/g,'');
+  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(s))n.push(['err','セレクタに使えない文字が含まれています。']);
+  if(!key)n.push(['warn','公開鍵が未入力です。メールサービスの管理画面で発行し、貼り付けてください。']);
+  else if(!/^[A-Za-z0-9+/]+=*$/.test(key))n.push(['err','公開鍵にBase64以外の文字が含まれています。コピー漏れや余分な文字がないか確認してください。']);
+  else if(k==='rsa'){const b=key.length;n.push(b>=380?['ok',`鍵長はおよそ2048ビット以上です（${b}文字）。`]:b>=200?['warn',`鍵長はおよそ1024ビットです（${b}文字）。可能なら2048ビットで再発行してください。`]:['err',`鍵が短すぎます（${b}文字）。途中で切れていないか確認してください。`])}
+  if(/PRIVATE/.test($('pub').value))n.push(['err','秘密鍵が貼り付けられているようです。DNSには公開鍵のみを登録し、秘密鍵は再発行を検討してください。']);
+  const v=`v=DKIM1; k=${k}; ${$('dkT').checked?'t=y; ':''}p=${key}`;
+  if(v.length>255)n.push(['info','2048ビット鍵は255文字を超えます。BIND形式では分割済みです。管理画面が1行入力なら、そのまま貼って問題ありません。']);
+  if($('dkT').checked)n.push(['info','t=y はテスト用です。運用が安定したら外してください。']);
+  n.push(['info','登録後、メールサービス側で「DKIM署名を開始」する操作が必要な場合があります。']);
+  return record(`${s}._domainkey`,v,n,'DKIM レコード');
+}
+
+function dmarc(){
+  const n=[],d=dom(),p=$('dp').value,parts=['v=DMARC1','p='+p];
+  if($('dsp').value)parts.push('sp='+$('dsp').value);
+  const pct=Math.max(0,Math.min(100,parseInt($('pct').value,10)||0));if(pct!==100)parts.push('pct='+pct);
+  const list=id=>$(id).value.split(/[,\s]+/).map(x=>x.replace(/^mailto:/i,'')).filter(Boolean);
+  const rua=list('rua'),ruf=list('ruf'),ext=new Set();
+  for(const [arr,tag] of [[rua,'rua'],[ruf,'ruf']]){
+    const ok=arr.filter(isMail);arr.filter(x=>!isMail(x)).forEach(x=>n.push(['err',`${tag} のアドレスが不正です: <code>${esc(x)}</code>`]));
+    if(ok.length)parts.push(tag+'='+ok.map(x=>'mailto:'+x).join(','));
+    ok.forEach(x=>{const h=x.split('@')[1].toLowerCase();if(h!==d&&!h.endsWith('.'+d)&&!d.endsWith('.'+h))ext.add(h)});
+  }
+  if($('adk').value==='s')parts.push('adkim=s');if($('asp').value==='s')parts.push('aspf=s');
+  if($('fo').value&&ruf.length)parts.push('fo='+$('fo').value);
+  const v=parts.join('; ');
+  if(!rua.length)n.push(['warn','rua がないとレポートが届かず、導入状況を確認できません。']);
+  n.push(p==='none'?['info','p=none は監視のみです。レポートで正規メールの合格を確認したら quarantine → reject と段階的に強化してください。']:p==='quarantine'?['ok','quarantine: 認証に失敗したメールは迷惑メールフォルダへ振り分けられます。']:['ok','reject: 認証に失敗したメールは受信拒否されます。SPF・DKIMの設定漏れがないことを確認済みの場合に使ってください。']);
+  n.push(['info','Gmail・Yahoo!の送信者ガイドラインでは、大量送信者にDMARC（p=none以上）の設定が求められています。']);
+  let extra='';
+  for(const h of ext){const host=`${d}._report._dmarc`,val='v=DMARC1';
+    n.push(['warn',`レポート先 <code>${esc(h)}</code> は別ドメインです。受け取り側の <code>${esc(h)}</code> のDNSに許可レコードが必要です（下記）。`]);
+    extra+=`<details open><summary>${esc(h)} 側に追加するレコード</summary><dl class="kv"><dt>ホスト名</dt><dd class="v"><code>${esc(host)}</code></dd><dd class="c">${cpb(host)}</dd><dt>タイプ</dt><dd class="v"><code>TXT</code></dd><dd class="c"></dd><dt>値</dt><dd class="v"><code>${val}</code></dd><dd class="c">${cpb(val)}</dd></dl></details>`}
+  return record('_dmarc',v,n,'DMARC レコード')+extra;
+}
+
+function lint(raw){
+  let t=raw.trim();const q=t.match(/"([^"]*)"/g);if(q)t=q.map(s=>s.slice(1,-1)).join('');t=t.replace(/\s+/g,' ').trim();
+  const n=[],rows=[];let kind='';
+  if(/^v=spf1(\s|$)/i.test(t)){kind='SPF';const terms=t.split(' ').slice(1);let look=0,alls=0;
+    terms.forEach((x,i)=>{const m=x.match(/^([+\-~?]?)(all|include:.+|a(?:[:/].*)?|mx(?:[:/].*)?|ptr(?::.+)?|ip4:.+|ip6:.+|exists:.+)$/i),mod=x.match(/^(redirect|exp)=(.+)$/i);
+      if(m){const mech=m[2].split(/[:/]/)[0].toLowerCase();rows.push([x,{all:'すべて',include:'他ドメインのSPFを参照',a:'Aレコードのホスト',mx:'MXサーバー',ptr:'逆引き（非推奨）',ip4:'IPv4',ip6:'IPv6',exists:'存在確認'}[mech]]);
+        if(/^(include|a|mx|ptr|exists)$/.test(mech))look++;
+        if(mech==='ip4'&&!isV4(x.replace(/^[+\-~?]?ip4:/i,'')))n.push(['err',`IPv4の書式が不正: <code>${esc(x)}</code>`]);
+        if(mech==='all'){alls++;if(m[1]==='+'||m[1]==='')n.push(['err',`<code>${esc(x)}</code> は全送信元を許可してしまいます。~all か -all にしてください。`]);if(i!==terms.length-1)n.push(['warn','all の後ろの記述は評価されません。all は末尾に置きます。'])}
+        if(mech==='ptr')n.push(['warn','ptr は RFC 7208 で非推奨です。ip4/ip6 などに置き換えてください。'])}
+      else if(mod){rows.push([x,mod[1].toLowerCase()==='redirect'?'リダイレクト':'説明文']);if(/^redirect/i.test(x))look++}
+      else n.push(['err',`解釈できない記述: <code>${esc(x)}</code>`])});
+    if(!alls&&!/redirect=/i.test(t))n.push(['warn','all も redirect もありません。末尾に ~all か -all を追加してください。']);
+    if(alls>1)n.push(['err','all が複数あります。']);
+    n.unshift([look>10?'err':look>7?'warn':'ok',`DNSルックアップ数（このレコード直下）: ${look} / 10`]);
+  }else if(/^(v=DKIM1\b|k=|p=)/i.test(t)){kind='DKIM';const tags=Object.fromEntries(t.split(';').map(s=>s.trim()).filter(Boolean).map(s=>{const i=s.indexOf('=');return[s.slice(0,i).trim().toLowerCase(),s.slice(i+1).trim()]}));
+    Object.entries(tags).forEach(([k,v])=>rows.push([`${k}=${v.length>40?v.slice(0,40)+'…':v}`,{v:'バージョン',k:'鍵の種類',p:'公開鍵',t:'フラグ',h:'ハッシュ',s:'サービス',n:'メモ'}[k]||'不明なタグ']));
+    if(tags.v&&tags.v!=='DKIM1')n.push(['err','v は DKIM1 である必要があります。']);
+    if(!('p' in tags))n.push(['err','公開鍵（p=）がありません。']);
+    else if(tags.p==='')n.push(['warn','p= が空です。この鍵は失効扱いになります。']);
+    else if(!/^[A-Za-z0-9+/]+=*$/.test(tags.p))n.push(['err','p= にBase64以外の文字が含まれています。']);
+    else if((tags.k||'rsa')==='rsa')n.push(tags.p.length>=380?['ok','鍵長はおよそ2048ビット以上です。']:tags.p.length>=200?['warn','鍵長はおよそ1024ビットです。2048ビットを推奨します。']:['err','鍵が短すぎるか、途中で切れています。']);
+    if(tags.k&&!/^(rsa|ed25519)$/.test(tags.k))n.push(['err',`未対応の鍵種類: <code>${esc(tags.k)}</code>`]);
+    if(/(^|:)y(:|$)/.test(tags.t||''))n.push(['info','t=y（テストモード）が付いています。']);
+  }else if(/^v=DMARC1/i.test(t)){kind='DMARC';const pairs=t.split(';').map(s=>s.trim()).filter(Boolean).map(s=>{const i=s.indexOf('=');return[s.slice(0,i).trim().toLowerCase(),s.slice(i+1).trim()]}),tags=Object.fromEntries(pairs);
+    pairs.forEach(([k,v])=>rows.push([`${k}=${v}`,{v:'バージョン',p:'ポリシー',sp:'サブドメインのポリシー',pct:'適用率',rua:'集計レポート先',ruf:'失敗レポート先',adkim:'DKIMアライメント',aspf:'SPFアライメント',fo:'失敗レポート条件',ri:'レポート間隔（秒）',rf:'レポート形式',np:'存在しないサブドメイン'}[k]||'不明なタグ']));
+    if(pairs[0][1]!=='DMARC1')n.push(['err','v=DMARC1 は大文字で先頭に置きます。']);
+    if(!tags.p)n.push(['err','p= がありません。必須です。']);else if(pairs[1]?.[0]!=='p')n.push(['warn','p= は v=DMARC1 の直後に置くのが正式です。']);
+    for(const k of ['p','sp','np'])if(tags[k]&&!/^(none|quarantine|reject)$/.test(tags[k]))n.push(['err',`${k}= の値が不正です: <code>${esc(tags[k])}</code>`]);
+    if(tags.pct&&!(/^\d+$/.test(tags.pct)&&+tags.pct<=100))n.push(['err','pct は 0〜100 の整数です。']);
+    for(const k of ['adkim','aspf'])if(tags[k]&&!/^[rs]$/.test(tags[k]))n.push(['err',`${k} は r か s です。`]);
+    for(const k of ['rua','ruf'])if(tags[k])tags[k].split(',').forEach(u=>{if(!/^mailto:[^@\s]+@[^@\s]+\.[^@\s!]+(![0-9]+[kmgt]?)?$/i.test(u.trim()))n.push(['err',`${k} の書式が不正: <code>${esc(u)}</code>（mailto: が必要）`])});
+    if(!tags.rua)n.push(['warn','rua がないため集計レポートが届きません。']);
+    if(tags.p==='none')n.push(['info','p=none は監視のみです。結果を確認後、段階的に強化してください。']);
+  }else return {kind:'',n:[['err','v=spf1 / v=DKIM1 / v=DMARC1 で始まるレコードを貼り付けてください。']],rows};
+  if(!n.some(x=>x[0]==='err'||x[0]==='warn'))n.push(['ok','書式上の問題は見つかりませんでした。']);
+  return {kind,n,rows};
+}
+
+function chk(){
+  const r=lint($('raw').value),d=dom(),s=$('csel').value.trim()||'default';
+  const lv=r.n.some(x=>x[0]==='err')?'err':r.n.some(x=>x[0]==='warn')?'warn':'ok';
+  return `<h2>チェック結果${r.kind?'：'+r.kind:''}</h2>
+  <span class="verdict ${lv}">${{ok:'問題なし',warn:'要確認',err:'エラーあり'}[lv]}</span>
+  ${li(r.n)}
+  ${r.rows.length?`<div class="scroll"><table class="tags"><thead><tr><th>記述</th><th>意味</th></tr></thead><tbody>${r.rows.map(([a,b])=>`<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>`:''}
+  <details open><summary>現在のDNSの値を取得するコマンド</summary>
+  <p class="hint">macOS / Linux は dig、Windows は nslookup を使います。</p>${cmds([d,`${s}._domainkey.${d}`,`_dmarc.${d}`])}</details>
+  <details><summary>おすすめの導入手順</summary><ol class="steps"><li>SPF を ~all で登録</li><li>DKIM 署名を有効化し、公開鍵を登録</li><li>DMARC を p=none と rua で登録し、2〜4週間レポートを確認</li><li>問題がなければ quarantine、その後 reject へ</li></ol></details>`;
+}
+
+const R={spf,dkim,dmarc,chk};
+const ids=[...document.querySelectorAll('input,select,textarea')].map(e=>e.id).filter(Boolean);
+function save(){try{localStorage.setItem('mailauth',JSON.stringify({tab,v:Object.fromEntries(ids.map(i=>{const e=$(i);return[i,e.type==='checkbox'?e.checked:e.value]}))}))}catch(e){}}
+function render(){$('out').innerHTML=R[tab]();save()}
+function show(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.panel').forEach(p=>p.hidden=p.id!=='p-'+t);render()}
+try{const s=JSON.parse(localStorage.getItem('mailauth')||'null');if(s){for(const [i,v] of Object.entries(s.v||{})){const e=$(i);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}if(R[s.tab])tab=s.tab}}catch(e){}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)});
+document.addEventListener('input',render);document.addEventListener('change',render);
+$('out').addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;const old=b.textContent;
+  try{await navigator.clipboard.writeText(b.dataset.c);b.textContent='コピー済み'}catch(err){const r=document.createRange();const c=b.closest('dd,details,.cmd,p')?.querySelector('code,pre')||b.parentElement;r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='選択しました'}
+  b.classList.add('ok');setTimeout(()=>{b.textContent=old;b.classList.remove('ok')},1400)});
+show(tab);
+}
+</script>
+</body>
+</html>
