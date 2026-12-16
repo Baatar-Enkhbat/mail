@@ -394,7 +394,7 @@ async function liveLookup() {
 function renderHelp() {
   const R = D.ref, mk = { o: '〇', p: '△', x: '×' };
   const refTable = rows => `<div class="scroll"><table class="ref stack"><thead><tr><th>${esc(tp('col_term'))}</th><th>${esc(tp('col_mean'))}</th></tr></thead><tbody>${
-    rows.map(r => `<tr><td class="k">${esc(r.k)}</td><td>${esc(L(r))}</td></tr>`).join('')}</tbody></table></div>`;
+    rows.map(r => `<tr><td class="k">${esc(L(r.k))}</td><td>${esc(L(r))}</td></tr>`).join('')}</tbody></table></div>`;
   $('v-help').innerHTML = `
   <nav class="jump scroll">${['flow', 'threat', 'spf', 'dkim', 'dmarc', 'steps'].map(k => `<a href="#h-${k}">${esc(tp('h_' + k))}</a>`).join('')}</nav>
   <h2 id="h-flow">${esc(tp('h_flow'))}</h2>
