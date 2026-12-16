@@ -31,14 +31,17 @@ h1{font:700 clamp(28px,4vw,42px)/1.1 inherit;margin:0 0 8px;text-wrap:balance;fo
 .lang{display:inline-grid;place-items:center;width:56px;height:44px;padding:0;border:2px solid transparent;border-radius:10px;background:var(--bg);cursor:pointer;font-weight:600;font-size:15px}
 .lang svg{width:36px;height:24px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
 .lang{opacity:.7}.lang:hover{opacity:1}.lang[aria-pressed=true]{opacity:1;border-color:var(--blue)}
-.bar{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-top:20px}
+.bar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin-top:20px}
+.bar .tabs{margin-top:24px}
+@media(max-width:700px){.bar .tabs{margin-top:0}}
 .dom{flex:1 1 260px;font-weight:600;font-size:14px}
+.dom label{display:block}
 .dom input{display:block;width:100%;margin-top:4px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .tabs{display:flex;flex-wrap:wrap;gap:6px}
 .tabs button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-weight:600}
 .tabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:var(--onblue)}
 .err-banner{color:var(--red);font-weight:600}
-.top .wrap.tiny,.top .wrap.err-banner{margin:8px auto 0}
+.top .wrap.err-banner{margin:8px auto 0}
 
 /* forms */
 .f{display:block;font-weight:600;font-size:15px;margin:0 0 14px}

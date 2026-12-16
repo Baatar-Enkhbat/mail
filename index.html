@@ -26,7 +26,10 @@
     </div>
   </div>
   <div class="wrap bar">
-    <label class="dom"><span data-i="domain">ドメイン名</span><input id="domain" class="mono" value="example.co.jp" autocomplete="off" spellcheck="false"></label>
+    <div class="dom">
+      <label><span data-i="domain">ドメイン名</span><input id="domain" class="mono" value="example.co.jp" autocomplete="off" spellcheck="false"></label>
+      <p class="tiny" data-i="sample_note">初期値はサンプルです。入力内容はこのブラウザにだけ保存されます。</p>
+    </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-t="make" data-i="tab_make">① 作成</button>
       <button role="tab" data-t="sim" data-i="tab_sim">② DNSで試す</button>
@@ -34,7 +37,6 @@
       <button role="tab" data-t="help" data-i="tab_help">④ 解説</button>
     </nav>
   </div>
-  <p class="wrap tiny" data-i="sample_note">初期値はサンプルです。入力内容はこのブラウザにだけ保存されます。</p>
   <p class="wrap err-banner" id="loadErr" hidden>data.json を読み込めませんでした。PHP の簡易サーバー（php -S localhost:8000）などで開いてください。 / data.json-ийг уншиж чадсангүй. php -S localhost:8000 гэх мэт серверээр нээнэ үү.</p>
 </header>
 
