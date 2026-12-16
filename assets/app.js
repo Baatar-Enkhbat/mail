@@ -402,7 +402,7 @@ function renderHelp() {
   <h2 id="h-threat">${esc(tp('h_threat'))}</h2>
   <p class="legend">${['o', 'p', 'x'].map(k => `<span><b class="${k}">${mk[k]}</b> ${esc(tp('mk_' + k))}</span>`).join('')}</p>
   <div class="scroll"><table class="ref stack"><thead><tr><th>${esc(tp('col_threat'))}</th><th>${esc(tp('col_side'))}</th><th>${esc(tp('col_desc'))}</th><th class="mk">SPF</th><th class="mk">DKIM</th><th class="mk">DMARC</th></tr></thead><tbody>${
-    D.threats.map(x => `<tr><td>${esc(L(x.name))}</td><td>${esc(tp('side_' + x.side))}</td><td>${esc(L(x.desc))}</td>${x.m.map(k => `<td class="mk ${k}">${mk[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    D.threats.map(x => `<tr><td>${esc(L(x.name))}${x.name.en ? `<span class="en" lang="en">${esc(x.name.en)}</span>` : ''}</td><td>${esc(tp('side_' + x.side))}</td><td>${esc(L(x.desc))}</td>${x.m.map(k => `<td class="mk ${k}">${mk[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <h2 id="h-spf">${esc(tp('h_spf'))}</h2>${refTable(R.spf)}
   <h3>${esc(tp('h_rules'))}</h3><ul class="steps">${R.spf_rules.map(r => `<li>${esc(L(r))}</li>`).join('')}</ul>
   <h2 id="h-dkim">${esc(tp('h_dkim'))}</h2>${refTable(R.dkim)}
