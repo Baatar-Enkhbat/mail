@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SPF・DKIM・DMARC 作成ツール</title>
-<meta name="claude:search" content="SPF、DKIM、DMARCのDNS TXTレコードを入力欄から作成し、コピーしてDNS管理画面に貼り付けるための日本語ツール。既存レコードを貼り付けて構文やルック回数をチェックする機能、digやnslookupの確認コマンドも備える。白地に紺と赤の、技術図版のような落ち着いた画面。">
+<meta name="claude:search" content="SPF、DKIM、DMARCのDNS TXTレコードを入力欄から作成し、コピーしてDNS管理画面に貼り付けるための日本語ツール。既存レコードを貼り付けて構文やルック回数をチェックする機能、digやnslookupの確認コマンドも備える。脅威ごとの効果表と、各タグの解説を日本語とモンゴル語で載せた解説タブ付き。白地に紺と赤の、技術図版のような落ち着いた画面。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -23,6 +23,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 .wrap{max-width:1240px;margin:0 auto}
 button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -49,6 +50,7 @@ h1{font:600 clamp(28px,4.2vw,44px)/1.1 "Noto Serif JP",serif;margin:0 0 8px;text
       <button role="tab" data-t="dkim" aria-selected="false">DKIM</button>
       <button role="tab" data-t="dmarc" aria-selected="false">DMARC</button>
       <button role="tab" data-t="chk" aria-selected="false">チェッカー</button>
+      <button role="tab" data-t="help" aria-selected="false">解説・Тайлбар</button>
     </div>
   </div>
   <p class="tiny">初期値（example.co.jp ほか）はサンプルです。入力内容はこのブラウザにだけ保存されます。</p>
@@ -101,7 +103,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 .steps{padding-left:1.3em;margin:8px 0 0;font-size:15px}.steps li{margin:4px 0}
 </style>
 <main class="band wrap" style="padding-top:0">
-<div class="grid">
+<div class="grid" id="tool">
 <div>
   <!-- SPF -->
   <section class="panel" id="p-spf">
@@ -155,6 +157,132 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 
 <aside class="out" aria-live="polite" id="out"></aside>
 </div>
+
+<style>
+#p-help h2{font:600 clamp(24px,3vw,32px)/1.2 "Noto Serif JP",serif;margin:40px 0 6px;scroll-margin-top:16px}
+#p-help h2:first-of-type{margin-top:8px}
+#p-help h3{font-size:18px;margin:26px 0 6px}
+.mn{display:block;color:var(--mut);margin-top:3px}
+.jump{display:flex;gap:8px;padding:4px 0 8px}
+.jump a{flex:none;min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border:1px solid var(--line);border-radius:999px;color:var(--blue);text-decoration:none;font-weight:600;font-size:14px}
+.ref{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+.ref th,.ref td{text-align:left;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--line)}
+.ref thead th{font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink)}
+.ref td:first-child{font-weight:600;white-space:nowrap}
+.ref td.k{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:500;color:var(--blue)}
+.ref .mk{text-align:center;width:4.2em;font-size:20px;line-height:1.2}
+.ref thead .mk{font-size:13px}.o{color:var(--grn)}.p{color:var(--amb)}.x{color:var(--red)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;margin:10px 0 0}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px}
+.flow div{border:1px solid var(--line);border-top:4px solid var(--blue);border-radius:8px;padding:14px 16px;background:var(--pane)}
+.flow b{display:block;font-size:18px;color:var(--blue)}
+@media(max-width:720px){.flow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ref td:first-child{white-space:normal}.ref .mk{width:auto;text-align:start}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;font:600 12px/1.6 "Noto Sans JP",sans-serif;color:var(--mut);white-space:normal}.stack td:empty{display:none}}
+</style>
+<section class="panel" id="p-help" hidden>
+  <nav class="jump scroll" aria-label="目次">
+    <a href="#h-flow">仕組み・Ажиллах зарчим</a><a href="#h-threat">脅威と効果・Аюул</a><a href="#h-spf">SPF</a><a href="#h-dkim">DKIM</a><a href="#h-dmarc">DMARC</a><a href="#h-steps">導入手順・Алхам</a>
+  </nav>
+
+  <h2 id="h-flow">3つの仕組み<span class="mn">Гурван механизм хэрхэн ажилладаг вэ</span></h2>
+  <div class="flow">
+    <div><b>SPF</b>送信したサーバーのIPが、ドメインの許可リストに載っているかを確認します。<span class="mn">Имэйл илгээсэн серверийн IP хаяг домэйны зөвшөөрөгдсөн жагсаалтад байгаа эсэхийг шалгана.</span></div>
+    <div><b>DKIM</b>メールに付いた電子署名をDNSの公開鍵で検証し、改ざんがないことと署名ドメインを確認します。<span class="mn">Имэйлд байгаа тоон гарын үсгийг DNS дээрх нийтийн түлхүүрээр шалгаж, өөрчлөгдөөгүй болон гарын үсэг зурсан домэйныг баталгаажуулна.</span></div>
+    <div><b>DMARC</b>SPFかDKIMの合格ドメインが、受信者に見える差出人（From）と一致するかを判定し、失敗時の扱いとレポート先を指示します。<span class="mn">SPF эсвэл DKIM-ээр тэнцсэн домэйн нь хүлээн авагчид харагдах илгээгч (From)-тэй таарч байгаа эсэхийг шийдэж, унасан үед юу хийх, тайланг хаашаа илгээхийг заана.</span></div>
+  </div>
+
+  <h2 id="h-threat">脅威ごとの効果<span class="mn">Аюул тус бүрд үзүүлэх үр дүн</span></h2>
+  <p class="legend"><span><b class="o">〇</b> 有効 / Үр дүнтэй</span><span><b class="p">△</b> 一部有効 / Хэсэгчлэн</span><span><b class="x">×</b> 効果なし / Үр дүнгүй</span></p>
+  <p class="legend"><span>送信側 / Илгээгч тал</span><span>受信側 / Хүлээн авагч тал</span><span>両方 / Хоёулаа</span></p>
+  <div class="scroll"><table class="ref stack">
+    <thead><tr><th>脅威 / Аюул</th><th>送信・受信</th><th>説明 / Тайлбар</th><th class="mk">SPF</th><th class="mk">DKIM</th><th class="mk">DMARC</th></tr></thead>
+    <tbody>
+    <tr><td>フィッシング<span class="mn">Фишинг</span></td><td>両方<span class="mn">Хоёулаа</span></td><td>正規の企業を装って偽サイトへ誘導し、ID・パスワード・カード情報を盗みます。<span class="mn">Албан ёсны байгууллага мэт дүр эсгэн хуурамч сайт руу оруулж, нэвтрэх нэр, нууц үг, картын мэдээллийг хулгайлна.</span></td><td class="mk p">△</td><td class="mk p">△</td><td class="mk o">〇</td></tr>
+    <tr><td>ドメインのなりすまし<span class="mn">Домэйныг хуурамчаар ашиглах</span></td><td>受信<span class="mn">Хүлээн авагч</span></td><td>自社ドメイン（@example.co.jp）をそのまま差出人に使います。SPFとDKIMは単独では見える差出人を守れず、DMARCがFromと結び付けて拒否させます。<span class="mn">Танай домэйныг (@example.co.jp) шууд илгээгчээр ашиглана. SPF, DKIM дангаараа харагдах илгээгчийг хамгаалдаггүй. DMARC тэдгээрийг From-той холбож, татгалзуулна.</span></td><td class="mk p">△</td><td class="mk p">△</td><td class="mk o">〇</td></tr>
+    <tr><td>ビジネスメール詐欺（BEC）<span class="mn">Бизнесийн имэйлийн залилан</span></td><td>両方<span class="mn">Хоёулаа</span></td><td>社長や取引先を装い、送金や振込口座の変更を指示します。自社ドメインを使った場合のみ防げます。<span class="mn">Захирал эсвэл харилцагч мэт дүр эсгэж мөнгө шилжүүлэх, дансны дугаар солихыг шаардана. Танай домэйныг ашигласан үед л хамгаална.</span></td><td class="mk p">△</td><td class="mk p">△</td><td class="mk o">〇</td></tr>
+    <tr><td>類似ドメイン<span class="mn">Төстэй домэйн</span></td><td>受信<span class="mn">Хүлээн авагч</span></td><td>examp1e.co.jp のように一文字違いのドメインを取得して送ります。そのドメイン自体は認証に合格するため防げません。<span class="mn">examp1e.co.jp гэх мэт ганц тэмдэгтээр ялгаатай домэйн бүртгүүлж илгээнэ. Тэр домэйн өөрөө шалгалтыг давдаг тул хамгаалж чадахгүй.</span></td><td class="mk x">×</td><td class="mk x">×</td><td class="mk x">×</td></tr>
+    <tr><td>表示名の偽装<span class="mn">Харагдах нэрийг хуурамчлах</span></td><td>受信<span class="mn">Хүлээн авагч</span></td><td>「社長 山田 &lt;xxx@gmail.com&gt;」のように名前だけを偽ります。アドレスの確認と社員教育が対策です。<span class="mn">"Захирал Бат &lt;xxx@gmail.com&gt;" гэх мэт зөвхөн нэрийг хуурамчлана. Хаягийг шалгах, ажилтнуудад сургалт хийх нь хамгаалалт.</span></td><td class="mk x">×</td><td class="mk x">×</td><td class="mk x">×</td></tr>
+    <tr><td>本文・添付の改ざん<span class="mn">Агуулга, хавсралтыг өөрчлөх</span></td><td>送信<span class="mn">Илгээгч</span></td><td>配送の途中で本文や添付ファイルを書き換えます。DKIM署名が壊れるため検知できます。<span class="mn">Дамжих явцад агуулга, хавсралтыг өөрчилнө. DKIM гарын үсэг эвдэрдэг тул илрүүлж чадна.</span></td><td class="mk x">×</td><td class="mk o">〇</td><td class="mk p">△</td></tr>
+    <tr><td>アカウント乗っ取り<span class="mn">Акаунт булаагдах</span></td><td>送信<span class="mn">Илгээгч</span></td><td>流出したパスワードで正規アカウントから送るため、すべての認証に合格します。二要素認証が対策です。<span class="mn">Алдагдсан нууц үгээр жинхэнэ акаунтаас илгээдэг тул бүх шалгалтыг давна. Хоёр шатлалт баталгаажуулалт нь хамгаалалт.</span></td><td class="mk x">×</td><td class="mk x">×</td><td class="mk x">×</td></tr>
+    <tr><td>バックスキャッター<span class="mn">Буцах спам (backscatter)</span></td><td>受信<span class="mn">Хүлээн авагч</span></td><td>自社ドメインを騙ったスパムのエラーメールが、自社に大量に返ってきます。<span class="mn">Танай домэйныг ашигласан спамын алдааны имэйл танд бөөнөөр буцаж ирнэ.</span></td><td class="mk o">〇</td><td class="mk x">×</td><td class="mk o">〇</td></tr>
+    <tr><td>迷惑メール判定・不達<span class="mn">Спамд орох, хүрэхгүй байх</span></td><td>送信<span class="mn">Илгээгч</span></td><td>認証がないと Gmail や Yahoo! で迷惑メール扱い、または受信拒否されます。<span class="mn">Баталгаажуулалтгүй бол Gmail, Yahoo!-д спам болох эсвэл татгалзагдана.</span></td><td class="mk o">〇</td><td class="mk o">〇</td><td class="mk o">〇</td></tr>
+    <tr><td>転送時の認証失敗（注意）<span class="mn">Дамжуулахад унах (анхаар)</span></td><td>受信<span class="mn">Хүлээн авагч</span></td><td>転送サーバーのIPから届くためSPFは失敗しますが、DKIM署名は残ります。DKIMを必ず設定する理由です。<span class="mn">Дамжуулагч серверийн IP-ээс ирдэг тул SPF унана, харин DKIM хэвээр үлдэнэ. DKIM-ийг заавал тохируулах шалтгаан энэ.</span></td><td class="mk x">×</td><td class="mk o">〇</td><td class="mk p">△</td></tr>
+    </tbody></table></div>
+
+  <h2 id="h-spf">SPF の記述<span class="mn">SPF-ийн бичлэгүүд</span></h2>
+  <div class="scroll"><table class="ref stack">
+    <thead><tr><th>記述</th><th>日本語</th><th>Монгол</th></tr></thead><tbody>
+    <tr><td class="k">v=spf1</td><td>SPFレコードの開始。必ず先頭に書きます。</td><td>SPF бичлэгийн эхлэл. Заавал хамгийн эхэнд бичнэ.</td></tr>
+    <tr><td class="k">include:ドメイン</td><td>他社のSPFを取り込みます（Google、M365など）。ルックアップ1回。</td><td>Өөр үйлчилгээний SPF-ийг оруулна (Google, M365 г.м.). 1 lookup.</td></tr>
+    <tr><td class="k">a</td><td>ドメインのA/AAAAレコードのIPを許可。ルックアップ1回。</td><td>Домэйны A/AAAA бичлэгийн IP-г зөвшөөрнө. 1 lookup.</td></tr>
+    <tr><td class="k">mx</td><td>MXサーバーのIPを許可。ルックアップ1回。</td><td>MX серверийн IP-г зөвшөөрнө. 1 lookup.</td></tr>
+    <tr><td class="k">ip4: / ip6:</td><td>IPアドレスやCIDR範囲を直接許可。ルックアップ不要。</td><td>IP хаяг, CIDR мужийг шууд зөвшөөрнө. Lookup шаардахгүй.</td></tr>
+    <tr><td class="k">exists:</td><td>指定名が存在すれば合格。高度な用途向けで、普段は使いません。</td><td>Заасан нэр байвал тэнцэнэ. Нарийн хэрэглээнд зориулсан, ихэвчлэн хэрэглэхгүй.</td></tr>
+    <tr><td class="k">ptr</td><td>逆引きで判定。遅く不確実なため RFC 7208 で非推奨です。</td><td>Урвуу хайлтаар шийднэ. Удаан, найдваргүй тул RFC 7208-д хэрэглэхгүй байхыг зөвлөдөг.</td></tr>
+    <tr><td class="k">redirect=</td><td>判定を他ドメインのSPFに丸ごと任せます。all とは併用しません。</td><td>Шийдвэрийг бүхэлд нь өөр домэйны SPF-д шилжүүлнэ. all-тай хамт бичихгүй.</td></tr>
+    <tr><td class="k">exp=</td><td>失敗時に返す説明文の場所。ほとんど使われません。</td><td>Унасан үед буцаах тайлбарын байршил. Бараг хэрэглэгддэггүй.</td></tr>
+    <tr><td class="k">-all</td><td>一覧にない送信元は「失敗」。受信側は拒否できます。最も厳格で、送信元を全部把握してから使います。</td><td>Жагсаалтад байхгүй илгээгч "унасан". Хүлээн авагч татгалзаж болно. Хамгийн хатуу; бүх илгээгчээ мэдсэний дараа хэрэглэнэ.</td></tr>
+    <tr><td class="k">~all</td><td>ソフトフェイル。受け取りますが疑わしい扱い。導入時やDMARCと併用する場合の標準です。</td><td>Зөөлөн унасан. Хүлээж авах ч сэжигтэй гэж тэмдэглэнэ. Эхлэх үед болон DMARC-тай хамт хэрэглэх стандарт.</td></tr>
+    <tr><td class="k">?all</td><td>中立。何も判断しないため、効果はほぼありません。</td><td>Төвийг сахисан. Шийдвэр гаргахгүй тул бараг үр дүнгүй.</td></tr>
+    <tr><td class="k">+all</td><td>すべての送信元を許可。なりすまし放題になるため絶対に使いません。</td><td>Бүх илгээгчийг зөвшөөрнө. Хэн ч хуурамчаар илгээх боломжтой болох тул хэзээ ч бүү хэрэглэ.</td></tr>
+    <tr><td class="k">+ - ~ ?</td><td>各記述の前に付ける判定結果（省略時は +）。例: -ip4:… はそのIPを失敗にします。</td><td>Бичлэг бүрийн өмнө тавих үр дүнгийн тэмдэг (бичээгүй бол +). Жишээ: -ip4:… тэр IP-г унагана.</td></tr>
+    </tbody></table></div>
+  <h3>ルール<span class="mn">Дүрэм</span></h3>
+  <ul class="steps">
+    <li>DNSルックアップは合計10回まで。超えると PermError になります。<span class="mn">DNS lookup нийтдээ 10 хүртэл. Хэтэрвэл PermError болно.</span></li>
+    <li>SPFレコードは1ドメインに1つだけ。2つあるとエラーです。<span class="mn">Нэг домэйнд SPF бичлэг зөвхөн нэг. Хоёр байвал алдаа.</span></li>
+    <li>1つの文字列は255文字まで。長い場合は分割して登録します。<span class="mn">Нэг мөр 255 тэмдэгт хүртэл. Урт бол хувааж бүртгэнэ.</span></li>
+  </ul>
+
+  <h2 id="h-dkim">DKIM の記述<span class="mn">DKIM-ийн бичлэгүүд</span></h2>
+  <div class="scroll"><table class="ref stack">
+    <thead><tr><th>記述</th><th>日本語</th><th>Монгол</th></tr></thead><tbody>
+    <tr><td class="k">セレクタ._domainkey</td><td>登録するホスト名。セレクタで複数の鍵を区別します（例: google._domainkey）。</td><td>Бүртгэх хостын нэр. Selector-оор олон түлхүүрийг ялгана (жишээ: google._domainkey).</td></tr>
+    <tr><td class="k">v=DKIM1</td><td>バージョン。書く場合は先頭に置きます。</td><td>Хувилбар. Бичвэл хамгийн эхэнд тавина.</td></tr>
+    <tr><td class="k">k=rsa / ed25519</td><td>鍵の種類。互換性が高いRSAが一般的です。</td><td>Түлхүүрийн төрөл. Нийцтэй байдал сайтай RSA түгээмэл.</td></tr>
+    <tr><td class="k">p=</td><td>公開鍵（Base64）。空にすると鍵の失効を意味します。</td><td>Нийтийн түлхүүр (Base64). Хоосон бол түлхүүр хүчингүй болсныг илэрхийлнэ.</td></tr>
+    <tr><td class="k">t=y</td><td>テストモード。受信側は結果を厳しく扱いません。運用開始後は外します。</td><td>Туршилтын горим. Хүлээн авагч үр дүнг хатуу хэрэглэхгүй. Ажиллуулж эхэлсний дараа хасна.</td></tr>
+    <tr><td class="k">t=s</td><td>厳格モード。署名ドメインのサブドメインでは使えません。</td><td>Хатуу горим. Дэд домэйнд хэрэглэх боломжгүй.</td></tr>
+    <tr><td class="k">h=sha256</td><td>使用できるハッシュ方式。通常は省略します。</td><td>Хэрэглэж болох хэш алгоритм. Ихэвчлэн бичихгүй.</td></tr>
+    <tr><td class="k">s=email</td><td>サービス種別。通常は省略します。</td><td>Үйлчилгээний төрөл. Ихэвчлэн бичихгүй.</td></tr>
+    <tr><td class="k">n=</td><td>管理者向けのメモ。</td><td>Админд зориулсан тэмдэглэл.</td></tr>
+    <tr><td>鍵長<span class="mn">Түлхүүрийн урт</span></td><td>2048ビットを推奨。1024ビットは弱く、一部で警告されます。</td><td>2048 бит санал болгоно. 1024 бит сул бөгөөд зарим газар анхааруулга өгнө.</td></tr>
+    <tr><td>鍵の更新<span class="mn">Түлхүүр солих</span></td><td>新しいセレクタで鍵を追加し、切り替えた後に古い鍵を p= 空で失効させます。</td><td>Шинэ selector-оор түлхүүр нэмж, шилжсэний дараа хуучныг p= хоосон болгож хүчингүй болгоно.</td></tr>
+    </tbody></table></div>
+
+  <h2 id="h-dmarc">DMARC の記述<span class="mn">DMARC-ийн бичлэгүүд</span></h2>
+  <div class="scroll"><table class="ref stack">
+    <thead><tr><th>記述</th><th>日本語</th><th>Монгол</th></tr></thead><tbody>
+    <tr><td class="k">_dmarc</td><td>登録するホスト名（_dmarc.example.co.jp）。</td><td>Бүртгэх хостын нэр (_dmarc.example.co.jp).</td></tr>
+    <tr><td class="k">v=DMARC1</td><td>必ず先頭。大文字で書きます。</td><td>Заавал эхэнд, том үсгээр бичнэ.</td></tr>
+    <tr><td class="k">p=none</td><td>監視のみ。メールの扱いは変えず、レポートだけ受け取ります。最初はここから。</td><td>Зөвхөн хянана. Имэйлд нөлөөлөхгүй, зөвхөн тайлан авна. Эхлээд үүнээс эхэлнэ.</td></tr>
+    <tr><td class="k">p=quarantine</td><td>認証に失敗したメールを迷惑メールフォルダへ。</td><td>Шалгалтад унасан имэйлийг спам хавтас руу.</td></tr>
+    <tr><td class="k">p=reject</td><td>認証に失敗したメールを受信拒否。最も強い保護です。</td><td>Шалгалтад унасан имэйлийг хүлээж авахгүй. Хамгийн хүчтэй хамгаалалт.</td></tr>
+    <tr><td class="k">sp=</td><td>サブドメイン用のポリシー。省略すると p と同じです。</td><td>Дэд домэйны бодлого. Бичээгүй бол p-тэй ижил.</td></tr>
+    <tr><td class="k">np=</td><td>存在しないサブドメイン用のポリシー（新しい仕様）。</td><td>Байхгүй дэд домэйнд хэрэглэх бодлого (шинэ стандарт).</td></tr>
+    <tr><td class="k">pct=</td><td>ポリシーを適用する割合（0〜100、既定100）。段階導入に使います。</td><td>Бодлогыг хэрэглэх хувь (0–100, анхдагч 100). Алхам алхмаар нэвтрүүлэхэд хэрэглэнэ.</td></tr>
+    <tr><td class="k">rua=mailto:</td><td>集計レポートの送信先。1日1回程度、XMLで届きます。必ず設定します。</td><td>Нэгтгэсэн тайлан илгээх хаяг. Өдөрт ойролцоогоор 1 удаа XML хэлбэрээр ирнэ. Заавал тохируулна.</td></tr>
+    <tr><td class="k">ruf=mailto:</td><td>失敗レポートの送信先。個別メールの情報を含むため、送らない受信側も多いです。</td><td>Алдааны тайлан илгээх хаяг. Тус бүрийн имэйлийн мэдээлэл агуулдаг тул олон хүлээн авагч илгээдэггүй.</td></tr>
+    <tr><td class="k">adkim=r / s</td><td>DKIMアライメント。r は組織ドメインが同じならOK（mail.example.co.jp でも可）、s は完全一致のみ。</td><td>DKIM тааралт. r: үндсэн домэйн ижил бол болно (mail.example.co.jp ч болно), s: яг таарах ёстой.</td></tr>
+    <tr><td class="k">aspf=r / s</td><td>SPFアライメント。考え方は adkim と同じです。</td><td>SPF тааралт. Зарчим нь adkim-тэй ижил.</td></tr>
+    <tr><td class="k">fo=0 / 1 / d / s</td><td>失敗レポートの条件。0 両方失敗、1 どちらか失敗、d DKIM失敗、s SPF失敗。</td><td>Алдааны тайлангийн нөхцөл. 0: хоёулаа унах, 1: аль нэг нь унах, d: DKIM унах, s: SPF унах.</td></tr>
+    <tr><td class="k">ri=86400</td><td>集計レポートの間隔（秒）。既定は1日です。</td><td>Нэгтгэсэн тайлангийн давтамж (секунд). Анхдагч нь 1 өдөр.</td></tr>
+    <tr><td class="k">rf=afrf</td><td>失敗レポートの形式。通常は省略します。</td><td>Алдааны тайлангийн формат. Ихэвчлэн бичихгүй.</td></tr>
+    <tr><td>アライメント<span class="mn">Тааралт (alignment)</span></td><td>SPFやDKIMに合格したドメインと、受信者に見えるFromのドメインが一致していることです。DMARCはこれを確認します。</td><td>SPF, DKIM-ээр тэнцсэн домэйн нь хүлээн авагчид харагдах From домэйнтэй таарч байхыг хэлнэ. DMARC үүнийг шалгана.</td></tr>
+    <tr><td>外部レポート先<span class="mn">Гадны тайлангийн хаяг</span></td><td>rua が別ドメインの場合、そのドメイン側に「example.co.jp._report._dmarc」TXT「v=DMARC1」が必要です。</td><td>rua өөр домэйн бол тэр домэйн дээр "example.co.jp._report._dmarc" TXT "v=DMARC1" бичлэг шаардлагатай.</td></tr>
+    </tbody></table></div>
+
+  <h2 id="h-steps">おすすめの導入手順<span class="mn">Санал болгох нэвтрүүлэх алхам</span></h2>
+  <ol class="steps">
+    <li>送信に使うサービスとサーバーを洗い出す。<span class="mn">Имэйл илгээдэг бүх үйлчилгээ, серверээ жагсаана.</span></li>
+    <li>SPF を ~all で登録する。<span class="mn">SPF-ийг ~all-тай бүртгэнэ.</span></li>
+    <li>各サービスで DKIM 署名を有効にし、公開鍵を登録する。<span class="mn">Үйлчилгээ бүрт DKIM гарын үсгийг идэвхжүүлж, нийтийн түлхүүрийг бүртгэнэ.</span></li>
+    <li>DMARC を p=none と rua で登録し、2〜4週間レポートを確認する。<span class="mn">DMARC-ийг p=none болон rua-тай бүртгэж, 2–4 долоо хоног тайланг шалгана.</span></li>
+    <li>正規メールが合格していれば p=quarantine（pct で段階的に）へ。<span class="mn">Жинхэнэ имэйлүүд тэнцэж байвал p=quarantine руу (pct-ээр аажмаар) шилжинэ.</span></li>
+    <li>問題がなければ p=reject、必要に応じて SPF を -all に。<span class="mn">Асуудалгүй бол p=reject, шаардлагатай бол SPF-ийг -all болгоно.</span></li>
+  </ol>
+</section>
 </main>
 
 <script>
@@ -303,9 +431,10 @@ function chk(){
 const R={spf,dkim,dmarc,chk};
 const ids=[...document.querySelectorAll('input,select,textarea')].map(e=>e.id).filter(Boolean);
 function save(){try{localStorage.setItem('mailauth',JSON.stringify({tab,v:Object.fromEntries(ids.map(i=>{const e=$(i);return[i,e.type==='checkbox'?e.checked:e.value]}))}))}catch(e){}}
-function render(){$('out').innerHTML=R[tab]();save()}
-function show(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.panel').forEach(p=>p.hidden=p.id!=='p-'+t);render()}
-try{const s=JSON.parse(localStorage.getItem('mailauth')||'null');if(s){for(const [i,v] of Object.entries(s.v||{})){const e=$(i);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}if(R[s.tab])tab=s.tab}}catch(e){}
+function render(){if(R[tab])$('out').innerHTML=R[tab]();save()}
+function show(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.panel').forEach(p=>p.hidden=p.id!=='p-'+t);$('tool').hidden=t==='help';render()}
+for(const c of document.querySelectorAll('.stack td')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}
+try{const s=JSON.parse(localStorage.getItem('mailauth')||'null');if(s){for(const [i,v] of Object.entries(s.v||{})){const e=$(i);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}if(R[s.tab]||s.tab==='help')tab=s.tab}}catch(e){}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)});
 document.addEventListener('input',render);document.addEventListener('change',render);
 $('out').addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;const old=b.textContent;
