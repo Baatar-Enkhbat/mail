@@ -221,7 +221,7 @@ function lint(raw) {
 }
 const verdict = lv => `<span class="verdict ${lv}">${esc(tp('verdict_' + lv))}</span>`;
 
-/* ---------- ② DNSで試す ---------- */
+/* ---------- ③ DNSで試す ---------- */
 const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SPF'];
 // 管理画面と同じく、ホスト名にはドメインが自動で付く。末尾ドット付きの FQDN だけは絶対名として扱う。
 function effHost(h) {
@@ -318,7 +318,15 @@ function renderTest() {
   $('testLead').innerHTML = t('test_lead', { d });
   $('tdkim').disabled = !!sd.attacker;
   $('tdkimL').innerHTML = t('dkim_on', { s: sd.sel });
-  const spf = evalSPF(sd), dkim = evalDKIM(sd, $('tdkim').checked);
+  const route = val('troute') || 'direct';
+  let spf = evalSPF(sd), dkim = evalDKIM(sd, $('tdkim').checked), arc = null;
+  if (route !== 'direct') {
+    const orig = !sd.attacker && (spf.r === 'pass' || dkim.r === 'pass');
+    const f = evalSPF({ via: [], ip: '192.0.2.25' });
+    spf = (f.r === 'none' || f.r === 'permerror') ? f : { r: f.r, why: t('why_spf_fwd') + ' ' + f.why };
+    if (route !== 'fwd' && dkim.r === 'pass') dkim = { r: 'fail', why: t('why_dkim_broken') };
+    arc = route === 'arc' ? (orig ? { r: 'pass', why: t('why_arc_pass') } : { r: 'fail', why: t('why_arc_origfail') }) : { r: 'none', why: t('why_arc_na') };
+  }
   const dm = txt('_dmarc').filter(v => /^v=DMARC1/i.test(v));
   let dres, final, tone;
   if (dm.length === 1) {
@@ -329,12 +337,13 @@ function renderTest() {
     dres = { r: 'none', why: t('why_dmarc_none') };
     final = (spf.r === 'pass' || dkim.r === 'pass') ? 'res_inbox' : spf.r === 'fail' ? 'res_maybe' : sd.attacker ? 'res_risk' : 'res_maybe';
   }
+  if (arc && arc.r === 'pass' && final !== 'res_inbox') { dres.why += ' ' + t('why_dmarc_arc'); final = 'res_inbox'; }
   if (sd.attacker) tone = final === 'res_reject' || final === 'res_spam' ? 'good' : final === 'res_maybe' ? 'warn' : 'bad';
   else tone = final === 'res_inbox' ? 'good' : final === 'res_maybe' ? 'warn' : 'bad';
   const gate = (k, g) => `<div class="gate"><b>${k}</b><span class="res ${g.r}">${esc(tp('r_' + g.r))}</span><span class="why">${g.why}</span></div>`;
-  $('gates').innerHTML = `<div class="gates">${gate('SPF', spf)}${gate('DKIM', dkim)}${gate('DMARC', dres)}</div>
+  $('gates').innerHTML = `<div class="gates">${gate('SPF', spf)}${gate('DKIM', dkim)}${arc ? gate('ARC', arc) : ''}${gate('DMARC', dres)}</div>
     <div class="final ${tone}"><small>${esc(tp('gate_result'))}</small>${esc(tp(final))}</div>
-    <p class="hint">${esc(tp('align_note'))}</p>`;
+    <p class="hint">${esc(tp('align_note'))}</p>${arc ? `<p class="hint">${esc(tp('arc_note'))}</p>` : ''}`;
 }
 
 function renderSim() {
@@ -355,7 +364,76 @@ function importGenerated() {
   S.msg = { replaced: !!msg };
 }
 
-/* ---------- ③ チェック ---------- */
+
+/* ---------- ② 鍵の生成（WebCrypto・秘密鍵は保存しない） ---------- */
+let K = null;
+const ym = () => { const n = new Date(); return `${n.getFullYear()}${String(n.getMonth() + 1).padStart(2, '0')}`; };
+const defSel = () => (val('kpur') === 'arc' ? 'arc' : 's') + ym();
+const b64 = buf => { let s = ''; for (const c of new Uint8Array(buf)) s += String.fromCharCode(c); return btoa(s); };
+const pem = (b, label) => `-----BEGIN ${label}-----\n${b.match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`;
+const algLabel = a => tp('kg_' + a);
+
+function keyNotes() {
+  const a = val('kalg') || 'rsa2048', n = [];
+  if (a === 'rsa1024') n.push(['warn', t('kg_1024_note')]);
+  if (a === 'rsa4096') n.push(['info', t('kg_4096_note')]);
+  if (a === 'ed25519') n.push(['info', t('kg_ed_note')]);
+  if (val('kpur') === 'arc') { n.push(['info', t('kg_arc_note')]); n.push(['warn', t('kg_arc_status')]); }
+  $('kgNote').innerHTML = li(n);
+  $('ksel').placeholder = defSel();
+}
+function sslCmd(a, sel) {
+  return (a === 'ed25519'
+    ? `openssl genpkey -algorithm ED25519 -out ${sel}.private\nopenssl pkey -in ${sel}.private -pubout -outform DER | tail -c 32 | openssl base64 -A`
+    : `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:${a.slice(3)} -out ${sel}.private\nopenssl pkey -in ${sel}.private -pubout -outform DER | openssl base64 -A`) + `\nchmod 600 ${sel}.private`;
+}
+function serverConf(k) {
+  const d = k.dom, s = k.sel;
+  return k.pur === 'arc'
+    ? `# OpenARC — /etc/openarc.conf\nDomain    ${d}\nSelector  ${s}\nKeyFile   /etc/openarc/keys/${s}.private\nMode      sv`
+    : `# OpenDKIM — /etc/opendkim/KeyTable\n${s}._domainkey.${d} ${d}:${s}:/etc/opendkim/keys/${d}/${s}.private\n\n# /etc/opendkim/SigningTable\n*@${d} ${s}._domainkey.${d}`;
+}
+const block = (title, body) => `<div class="kblock"><h4>${esc(title)}</h4><pre class="keypre">${esc(body)}</pre>${cpb(body)}</div>`;
+
+function renderKey() {
+  keyNotes();
+  const out = $('kOut'), a = val('kalg') || 'rsa2048', sel = String(val('ksel') || '').trim() || defSel();
+  if (!K) { out.innerHTML = `<p class="hint">${esc(tp('kg_empty'))}</p>${block(tp('kg_openssl'), sslCmd(a, sel))}`; return; }
+  if (K.err) { out.innerHTML = `${li([['err', t('kg_unsupported', { x: algLabel(K.err) })]])}${block(tp('kg_openssl'), sslCmd(K.err, sel))}`; return; }
+  const value = `v=DKIM1; k=${K.k}; p=${K.p}`, notes = [];
+  if (K.k === 'rsa') notes.push(keyNote(K.p.length));
+  if (value.length > 255) notes.push(['info', t('g_long', { n: value.length })]);
+  if (K.pur === 'arc') notes.push(['info', t('kg_arc_note')]);
+  const top = (() => { try { return window.self === window.top; } catch (e) { return false; } })();
+  out.innerHTML = recordCard(K.pur === 'arc' ? 'ARC' : 'DKIM', { host: `${K.sel}._domainkey`, value, notes })
+    + (K.pur === 'dkim' ? `<p class="line" style="margin-top:14px"><button class="btn" type="button" id="kUse">${esc(tp('kg_use'))}</button></p>` : '')
+    + `<div class="kblock"><h4>${esc(tp('kg_private'))}</h4><pre class="keypre">${esc(K.priv)}</pre><p class="line">${cpb(K.priv)}${top ? `<button class="btn ghost" type="button" id="kDl">${esc(tp('kg_dl'))}</button>` : ''}</p>${li([['warn', t('kg_warn')]])}</div>`
+    + block(tp('kg_public'), K.pub)
+    + block(tp('kg_conf'), serverConf(K))
+    + block(tp('kg_openssl'), sslCmd(K.alg, K.sel));
+}
+
+async function generateKey() {
+  const alg = val('kalg') || 'rsa2048', pur = val('kpur') || 'dkim', sel = String(val('ksel') || '').trim() || defSel(), btn = $('kgen');
+  btn.disabled = true; btn.textContent = tp('kg_working');
+  try {
+    let kp, p, k;
+    if (alg === 'ed25519') {
+      kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+      p = b64(await crypto.subtle.exportKey('raw', kp.publicKey)); k = 'ed25519';     // RFC 8463: 生の32バイト
+    } else {
+      kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: +alg.slice(3), publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+      p = b64(await crypto.subtle.exportKey('spki', kp.publicKey)); k = 'rsa';
+    }
+    K = { alg, pur, sel, dom: dom(), k, p,
+      pub: pem(b64(await crypto.subtle.exportKey('spki', kp.publicKey)), 'PUBLIC KEY'),
+      priv: pem(b64(await crypto.subtle.exportKey('pkcs8', kp.privateKey)), 'PRIVATE KEY') };
+  } catch (e) { K = { err: alg }; }
+  btn.disabled = false; btn.textContent = tp('kg_btn');
+  renderKey();
+}
+
+/* ---------- ④ チェック ---------- */
 function renderChk() {
   const r = lint($('raw').value), d = dom(), s = String(val('csel') || '').trim() || 'default';
   $('chkOut').innerHTML = `<h3>${esc(tp('chk_result'))}${r.kind ? ' — ' + r.kind : ''}</h3>${verdict(r.lv)}${li(r.n)}
@@ -390,23 +468,41 @@ async function liveLookup() {
     l.length ? l.map(v => { const r = lint(v); return `<p class="line" style="margin:6px 0">${verdict(r.lv)} <code>${esc(v.length > 90 ? v.slice(0, 90) + '…' : v)}</code></p>${li(r.n)}`; }).join('') : `<ul class="notes"><li class="err">${esc(tp('chk_notfound'))}</li></ul>`}</div>`).join('');
 }
 
-/* ---------- ④ 解説 ---------- */
+/* ---------- ⑤ 解説 ---------- */
+function arcExample() {
+  const d = dom(), s = 'arc' + ym();
+  return `ARC-Seal: i=1; a=rsa-sha256; cv=none; d=lists.example.net; s=${s};
+        t=1765929600; b=Kq3vT0…
+ARC-Message-Signature: i=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=lists.example.net; s=${s}; h=from:to:subject:date;
+        bh=47DEQpj8…; b=Hn5xQa…
+ARC-Authentication-Results: i=1; lists.example.net;
+        spf=pass smtp.mailfrom=${d};
+        dkim=pass header.d=${d};
+        dmarc=pass header.from=${d}`;
+}
 function renderHelp() {
   const R = D.ref, mk = { o: '〇', p: '△', x: '×' };
   const refTable = rows => `<div class="scroll"><table class="ref stack"><thead><tr><th>${esc(tp('col_term'))}</th><th>${esc(tp('col_mean'))}</th></tr></thead><tbody>${
     rows.map(r => `<tr><td class="k">${esc(L(r.k))}</td><td>${esc(L(r))}</td></tr>`).join('')}</tbody></table></div>`;
   $('v-help').innerHTML = `
-  <nav class="jump scroll">${['flow', 'threat', 'spf', 'dkim', 'dmarc', 'steps'].map(k => `<a href="#h-${k}">${esc(tp('h_' + k))}</a>`).join('')}</nav>
+  <nav class="jump scroll">${['flow', 'threat', 'spf', 'dkim', 'dmarc', 'arc', 'steps'].map(k => `<a href="#h-${k}">${esc(tp('h_' + k))}</a>`).join('')}</nav>
   <h2 id="h-flow">${esc(tp('h_flow'))}</h2>
   <div class="flow">${D.flow.map(f => `<div><b>${f.t}</b>${esc(L(f))}</div>`).join('')}</div>
   <h2 id="h-threat">${esc(tp('h_threat'))}</h2>
   <p class="legend">${['o', 'p', 'x'].map(k => `<span><b class="${k}">${mk[k]}</b> ${esc(tp('mk_' + k))}</span>`).join('')}</p>
-  <div class="scroll"><table class="ref stack"><thead><tr><th>${esc(tp('col_threat'))}</th><th>${esc(tp('col_side'))}</th><th>${esc(tp('col_desc'))}</th><th class="mk">SPF</th><th class="mk">DKIM</th><th class="mk">DMARC</th></tr></thead><tbody>${
+  <div class="scroll"><table class="ref stack"><thead><tr><th>${esc(tp('col_threat'))}</th><th>${esc(tp('col_side'))}</th><th>${esc(tp('col_desc'))}</th><th class="mk">SPF</th><th class="mk">DKIM</th><th class="mk">DMARC</th><th class="mk">ARC</th></tr></thead><tbody>${
     D.threats.map(x => `<tr><td>${esc(L(x.name))}${x.name.en ? `<span class="en" lang="en">${esc(x.name.en)}</span>` : ''}</td><td>${esc(tp('side_' + x.side))}</td><td>${esc(L(x.desc))}</td>${x.m.map(k => `<td class="mk ${k}">${mk[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <h2 id="h-spf">${esc(tp('h_spf'))}</h2>${refTable(R.spf)}
   <h3>${esc(tp('h_rules'))}</h3><ul class="steps">${R.spf_rules.map(r => `<li>${esc(L(r))}</li>`).join('')}</ul>
   <h2 id="h-dkim">${esc(tp('h_dkim'))}</h2>${refTable(R.dkim)}
   <h2 id="h-dmarc">${esc(tp('h_dmarc'))}</h2>${refTable(R.dmarc)}
+  <h2 id="h-arc">${esc(tp('h_arc'))}</h2><p>${esc(L(D.arc.intro))}</p>
+  <h3>${esc(tp('h_arc_role'))}</h3><ol class="steps">${D.arc.roles.map(r => `<li>${esc(L(r))}</li>`).join('')}</ol>
+  <h3>${esc(tp('h_arc_hdr'))}</h3>${refTable(D.arc.headers)}
+  <h3>${esc(tp('h_arc_ex'))}</h3><pre>${esc(arcExample())}</pre>
+  <h3>${esc(tp('h_arc_who'))}</h3><ul class="steps">${D.arc.who.map(r => `<li>${esc(L(r))}</li>`).join('')}</ul>
+  <h3>${esc(tp('h_arc_status'))}</h3>${li(D.arc.status.map((r, i, a) => [i === a.length - 1 ? 'warn' : 'info', esc(L(r))]))}
   <h2 id="h-steps">${esc(tp('h_steps'))}</h2><ol class="steps">${D.steps.map(s => `<li>${esc(L(s))}</li>`).join('')}</ol>`;
   for (const c of document.querySelectorAll('#v-help .stack td')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; }
 }
@@ -420,6 +516,7 @@ function show(tab) {
 }
 function renderTab() {
   if (S.tab === 'make') renderMake();
+  else if (S.tab === 'key') renderKey();
   else if (S.tab === 'sim') renderSim();
   else if (S.tab === 'chk') renderChk();
   else renderHelp();
@@ -438,7 +535,8 @@ function bind() {
     const el = e.target; if (!el.id || el.closest('#zone')) return;
     S.f[el.id] = el.type === 'checkbox' ? el.checked : el.value;
     if (el.id.startsWith('pv-')) { const w = $('hw-' + el.id.slice(3)); if (w) w.hidden = !el.checked; }
-    if (el.id === 'tsender' || el.id === 'tdkim') { renderTest(); save(); return; }
+    if (el.id === 'tsender' || el.id === 'tdkim' || el.id === 'troute') { renderTest(); save(); return; }
+    if (el.id === 'kpur' || el.id === 'kalg' || el.id === 'ksel') { save(); keyNotes(); if (!K) renderKey(); return; }
     save();
     if (el.id === 'domain') { renderTab(); return; }
     if (S.tab === 'make') renderMake(); else if (S.tab === 'chk') renderChk(); else if (S.tab === 'sim') simRefresh();
@@ -464,6 +562,22 @@ function bind() {
   $('simClear').addEventListener('click', () => { S.zone = []; S.msg = null; renderSim(); save(); });
 
   $('live').addEventListener('click', liveLookup);
+
+  // 鍵の生成
+  $('toKey').addEventListener('click', () => { show('key'); window.scrollTo({ top: 0 }); });
+  $('kgen').addEventListener('click', generateKey);
+  $('kOut').addEventListener('click', e => {
+    if (e.target.id === 'kUse' && K && !K.err) {
+      Object.assign(S.f, { sel: K.sel, pub: K.p, kty: K.k }); restoreForm(); save(); show('make');
+      $('o-dkim').scrollIntoView({ block: 'start' });
+    }
+    if (e.target.id === 'kDl' && K && !K.err) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([K.priv], { type: 'application/x-pem-file' }));
+      a.download = K.sel + '.private'; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+  });
 
   // コピー
   document.addEventListener('click', async e => {

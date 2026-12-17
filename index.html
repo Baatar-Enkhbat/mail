@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>メール認証かんたん設定</title>
-<meta name="claude:search" content="SPF、DKIM、DMARC のDNSレコードを作成し、本物そっくりのDNS管理画面で追加・編集して、テスト送信で受信側の判定を再現できる学習兼実務ツール。既存レコードのチェック、脅威ごとの効果表、各タグの解説付き。日本語とモンゴル語を国旗ボタンで切り替え。白地に紺の落ち着いた画面。">
+<meta name="claude:search" content="SPF、DKIM、DMARC のDNSレコードを作成し、本物そっくりのDNS管理画面で追加・編集して、テスト送信で受信側の判定を再現できる学習兼実務ツール。DKIM・ARC 用の鍵ペアをブラウザ内で生成でき、転送やメーリングリスト経由での ARC の効果も試せる。既存レコードのチェック、脅威ごとの効果表、各タグと ARC の解説付き。日本語とモンゴル語を国旗ボタンで切り替え。白地に紺の落ち着いた画面。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+JP:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -32,9 +32,10 @@
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-t="make" data-i="tab_make">① 作成</button>
-      <button role="tab" data-t="sim" data-i="tab_sim">② DNSで試す</button>
-      <button role="tab" data-t="chk" data-i="tab_chk">③ チェック</button>
-      <button role="tab" data-t="help" data-i="tab_help">④ 解説</button>
+      <button role="tab" data-t="key" data-i="tab_key">② 鍵の生成</button>
+      <button role="tab" data-t="sim" data-i="tab_sim">③ DNSで試す</button>
+      <button role="tab" data-t="chk" data-i="tab_chk">④ チェック</button>
+      <button role="tab" data-t="help" data-i="tab_help">⑤ 解説</button>
     </nav>
   </div>
   <p class="wrap err-banner" id="loadErr" hidden>data.json を読み込めませんでした。PHP の簡易サーバー（php -S localhost:8000）などで開いてください。 / data.json-ийг уншиж чадсангүй. php -S localhost:8000 гэх мэт серверээр нээнэ үү.</p>
@@ -66,6 +67,7 @@
           <label class="f"><span data-i="keytype"></span><select id="kty"><option value="rsa">RSA</option><option value="ed25519">Ed25519</option></select></label>
         </div>
         <p class="hint" data-i="selector_hint"></p>
+        <p><button class="link" id="toKey" type="button" data-i="make_gen_link"></button></p>
         <label class="f"><span data-i="pubkey"></span><textarea id="pub" spellcheck="false" class="tall" placeholder="MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA..."></textarea></label>
         <p class="hint" data-i="pubkey_hint"></p>
         <div class="line"><button class="btn ghost" id="sampleKey" type="button" data-i="sample_key"></button><label class="chk"><input type="checkbox" id="dkT"><span data-i="testmode"></span></label></div>
@@ -96,7 +98,29 @@
     <div class="cta"><button class="btn" id="toSim" type="button" data-i="try_dns">DNSで試す →</button></div>
   </section>
 
-  <!-- ② DNSで試す -->
+  <!-- ② 鍵の生成 -->
+  <section class="view" id="v-key" hidden>
+    <div class="two">
+      <div class="card">
+        <h3 data-i="kg_title"></h3>
+        <p class="hint" data-i="kg_lead"></p>
+        <label class="f" style="margin-top:12px"><span data-i="kg_purpose"></span>
+          <select id="kpur"><option value="dkim" data-i="kg_dkim"></option><option value="arc" data-i="kg_arc"></option></select></label>
+        <div class="row2">
+          <label class="f"><span data-i="kg_alg"></span>
+            <select id="kalg"><option value="rsa2048" data-i="kg_rsa2048"></option><option value="rsa1024" data-i="kg_rsa1024"></option><option value="rsa4096" data-i="kg_rsa4096"></option><option value="ed25519" data-i="kg_ed25519"></option></select></label>
+          <label class="f"><span data-i="selector"></span><input id="ksel" class="mono" spellcheck="false"></label>
+        </div>
+        <p class="hint" data-i="kg_sel_hint"></p>
+        <div id="kgNote"></div>
+        <p class="line" style="margin-top:14px"><button class="btn" id="kgen" type="button" data-i="kg_btn"></button></p>
+        <ul class="notes"><li class="warn" data-i="kg_warn"></li></ul>
+      </div>
+      <div class="card" id="kOut"></div>
+    </div>
+  </section>
+
+  <!-- ③ DNSで試す -->
   <section class="view" id="v-sim" hidden>
     <div class="panel">
       <div class="panel-head">
@@ -118,13 +142,14 @@
       <div class="card"><h3 data-i="test">テスト送信</h3>
         <p class="hint" id="testLead"></p>
         <label class="f"><span data-i="sender"></span><select id="tsender"></select></label>
+        <label class="f"><span data-i="route"></span><select id="troute"><option value="direct" data-i="route_direct"></option><option value="fwd" data-i="route_fwd"></option><option value="list" data-i="route_list"></option><option value="arc" data-i="route_arc"></option></select></label>
         <label class="chk"><input type="checkbox" id="tdkim" checked><span id="tdkimL"></span></label>
         <div id="gates"></div>
       </div>
     </div>
   </section>
 
-  <!-- ③ チェック -->
+  <!-- ④ チェック -->
   <section class="view" id="v-chk" hidden>
     <div class="two">
       <div>
@@ -147,7 +172,7 @@
     </div>
   </section>
 
-  <!-- ④ 解説 -->
+  <!-- ⑤ 解説 -->
   <section class="view" id="v-help" hidden></section>
 
 </div>
